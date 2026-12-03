@@ -1,0 +1,9 @@
+/target/
+/models/
+/native/
+*.wav
+/.venv/
+__pycache__/
+.env
+.env.*
+!.env.example
