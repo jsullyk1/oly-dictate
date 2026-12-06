@@ -44,8 +44,9 @@ impl Audio {
         let (commands, receiver) = mpsc::channel();
         let (sender, events) = mpsc::channel();
         thread::spawn(move || {
+            // CPAL's ALSA enumeration can retain raw hardware handles and block
+            // PipeWire from capturing through the default device. Refresh only on request.
             let mut worker = Worker::new(sender, Box::new(wake));
-            worker.refresh();
             loop {
                 match receiver.recv_timeout(Duration::from_millis(40)) {
                     Ok(command) => {
@@ -482,6 +483,17 @@ mod tests {
         capture.append(&[32768_u16; 4], 1, 10);
         assert_eq!(capture.samples, vec![0.0; 4]);
         assert_eq!(capture.peak, 0.0);
+    }
+
+    #[test]
+    fn worker_does_not_probe_devices_at_startup() {
+        let audio = Audio::new(|| {});
+        audio.send(Command::Discard).unwrap();
+        // An implicit refresh would emit Devices or Error before processing Discard.
+        assert!(matches!(
+            audio.events.recv_timeout(Duration::from_secs(2)).unwrap(),
+            Event::Cleared
+        ));
     }
 
     #[test]

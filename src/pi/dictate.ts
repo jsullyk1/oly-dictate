@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, isKeyRepeat, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -14,6 +14,11 @@ type Event =
   | { id: number; type: "transcript"; text: string }
   | { id: number; type: "error"; message: string };
 type Result = { text: string } | { error: string } | undefined;
+
+function isSocket(path: string): boolean {
+  try { return statSync(path).isSocket(); }
+  catch { return false; }
+}
 
 export default function (pi: ExtensionAPI) {
   let child: ChildProcessWithoutNullStreams | undefined;
@@ -29,7 +34,7 @@ export default function (pi: ExtensionAPI) {
       "../../target/debug", process.platform === "win32" ? "oly-stt.exe" : "oly-stt");
     const env = { ...process.env };
     const pulseSocket = "/mnt/wslg/PulseServer";
-    if (process.platform === "linux" && existsSync(pulseSocket)) {
+    if (process.platform === "linux" && isSocket(pulseSocket)) {
       env.PULSE_SERVER ||= `unix:${pulseSocket}`;
       env.ALSA_CONFIG_PATH ||= resolve(import.meta.dirname, "../../config/alsa-wsl.conf");
     }

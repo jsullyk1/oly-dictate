@@ -7,7 +7,7 @@ Verify that the same installer and Pi extension work on native desktop Linux and
 ## Approach and trade-offs
 
 - Keep the existing CPAL/ALSA capture path. On desktop Linux, use the system default microphone and leave the helper's audio environment unchanged. On WSLg, use the existing helper-only PulseAudio configuration when the WSLg socket is present and preserve explicit user overrides. Test both environment branches without relying on the test machine's audio setup.
-- Separate software checks from microphone checks. On a native Linux runner or clean VM, run the Rust, Pi, and installer suites, build and stage a real install, and exercise offline English and Norwegian inference with the bundled WAVs. Repeat on WSLg. A Linux container running under WSL may help check dependencies, but does not verify native Linux audio routing.
+- Separate software checks from microphone checks. On a native Linux runner or clean VM, run the Rust and Pi suites, build and verify a real scratch install, and exercise offline English and Norwegian inference with WAV fixtures supplied for the run. Repeat on WSLg. A Linux container running under WSL may help check dependencies, but does not verify native Linux audio routing.
 - Run a short live Pi test on each platform. For desktop Linux, prefer a typical PipeWire desktop with a real microphone; a VM can verify its guest audio path if it has an exposed mic, but does not prove host audio routing. Existing fixtures and the staged helper smoke test do not open a microphone. Do not replace ALSA with a new backend unless a live failure shows the current approach cannot support the default input reliably.
 
 ## Acceptance criteria

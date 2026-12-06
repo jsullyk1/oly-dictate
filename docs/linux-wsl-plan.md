@@ -5,7 +5,7 @@ See the [design](linux-wsl-design.md). Run the WSLg pass first, then repeat afte
 ## 1. Prepare each environment
 
 - Record the OS/distro, `uname -sr`, `uname -m`, Pi version, terminal, and audio server. On WSLg, verify `/mnt/wslg/PulseServer` is a socket and Windows allows microphone access. On native Linux, confirm the intended microphone is selected in sound settings and responds to speech.
-- Install the [README prerequisites](../README.md#run-it) for the local distro. WSLg additionally needs the ALSA PulseAudio plugin (`libasound2-plugins` on Ubuntu). Start with normal OS audio settings and no dictation-specific overrides. Do not copy build output or installed helper binaries from the other OS.
+- Install the [README prerequisites](../README.md#run-it) for the local distro and use Node.js 24 for the extension tests. WSLg additionally needs the ALSA PulseAudio plugin (`libasound2-plugins` on Ubuntu). Start with normal OS audio settings and no dictation-specific overrides. Do not copy build output or installed helper binaries from the other OS.
 
 ## 2. Check dependencies, inference, and installation (criteria 1–2)
 
@@ -14,12 +14,14 @@ From the repository root, on each OS:
 ```sh
 bash scripts/setup-speech.sh
 cargo test --locked
-node --test tests/pi-dictate.test.mjs
-python3 tests/test_deploy.py
-cargo test --locked native_detects -- --ignored --test-threads=1
+node --experimental-test-module-mocks --test tests/pi-dictate.test.mjs
+python3 -m unittest discover -s tests -p test_deploy.py
+OLY_ENGLISH_TEST_WAV=/path/to/english.wav \
+OLY_NORWEGIAN_TEST_WAV=/path/to/norwegian.wav \
+  cargo test --locked native_detects -- --ignored --test-threads=1
 ```
 
-Both fixture tests should pass. They exercise the real local model, not the microphone. For a real install without touching the normal Pi settings, use a scratch directory:
+Supply short mono WAVs with clear English and Norwegian speech. The fixture tests check the detected language and that the transcript is nonempty. They exercise the real local model, not the microphone. For a real install without touching the normal Pi settings, use a scratch directory:
 
 ```sh
 scratch=$(mktemp -d)
@@ -27,8 +29,9 @@ export XDG_DATA_HOME="$scratch/data"
 export PI_CODING_AGENT_DIR="$scratch/pi"
 mkdir -p "$PI_CODING_AGENT_DIR" "$scratch/work"
 printf '{"defaultProvider":"openai"}\n' > "$PI_CODING_AGENT_DIR/settings.json"
-bash scripts/deploy-pi.sh
-python3 -c 'import json, os; from pathlib import Path; s = json.loads((Path(os.environ["PI_CODING_AGENT_DIR"]) / "settings.json").read_text()); assert s["defaultProvider"] == "openai"; assert Path(os.environ["XDG_DATA_HOME"]) / "oly-dictation/.pi/extensions/dictate.ts" in map(Path, s["extensions"])'
+bash scripts/deploy-pi.sh --global
+bash scripts/deploy-pi.sh --global  # verify reinstall does not duplicate the registration
+python3 -c 'import json, os; from pathlib import Path; s = json.loads((Path(os.environ["PI_CODING_AGENT_DIR"]) / "settings.json").read_text()); assert s["defaultProvider"] == "openai"; assert list(map(Path, s["extensions"])) == [Path(os.environ["XDG_DATA_HOME"]) / "oly-dictation/.pi/extensions/dictate.ts"]'
 cd "$scratch/work"
 pi
 ```
@@ -43,11 +46,13 @@ Use a scratch shell so the environment changes do not affect later Pi sessions. 
 
 ## 4. Close any verification gaps (criteria 2, 4)
 
-- In `tests/pi-dictate.test.mjs`, cover the helper spawn environment without real audio. **Given** no WSLg socket, **when** Pi spawns the helper, **then** it passes through the existing audio environment. **Given** a WSLg socket, **when** Pi spawns the helper, **then** it supplies missing PulseAudio/ALSA defaults only in the child and preserves caller overrides. Exercise both cases independently of the host. If a behavior change is needed, first confirm the regression test fails as expected, make the smallest fix, then rerun the suites.
+- `tests/pi-dictate.test.mjs` checks the helper spawn environment without real audio: native Linux passes through the caller's settings, a non-socket at the WSLg path does not trigger the WSLg defaults, and a WSLg socket fills missing defaults only in the child. The tests simulate the socket independently of the host.
 - If live audio fails, record the exact error and first verify the OS default source (or Windows permissions and the WSLg source). Fix a reproduced code issue with a failing test first; don't introduce a new audio backend without evidence.
 - Update `README.md` only with confirmed prerequisites or workarounds. Keep hardware and software results separate:
 
 | Platform | Build, suites, real install | EN/NO fixture decode | Live EN/NO and Esc | Shortcut |
 | --- | --- | --- | --- | --- |
-| Ubuntu WSL2 / WSLg | Suites and scratch install passed; fresh Pi TUI still pending | Both passed | Pending | Pending |
-| Native Linux | Pending | Pending | Pending | Pending |
+| Ubuntu WSL2 / WSLg | Earlier suites and scratch install passed; rerun on the current source | Both passed on the earlier source | Pending | Pending |
+| Native Ubuntu 26.04.1 LTS | Rust and Pi suites passed; scratch install and reinstall passed; fresh Pi TUI loaded the registered extension outside the checkout | Both passed | Pending (draft append and Esc passed with a simulated helper) | Ctrl+Alt+D passed via injected key sequence; physical shortcut pending |
+
+Native run: `0758d72` plus the WSLg socket check and extension tests, `Linux 7.0.0-44-generic` (`x86_64`), Pi 1.8.0, PipeWire 1.6.2. The TUI smoke check used a pseudo-terminal (`TERM=xterm-256color`) and a simulated helper; it did not open the microphone or submit a prompt. The software-only inference check used an eSpeak NG English sample and a human Norwegian sample (Google FLEURS `nb_no`, test row 1). A synthetic eSpeak NG Norwegian sample failed auto-detection; that result does not establish how live speech will behave.

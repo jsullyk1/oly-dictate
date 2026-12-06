@@ -6,12 +6,14 @@ Speak Norwegian or English into Pi's editor using local Whisper. Review the draf
 
 You need interactive [Pi](https://pi.dev), a recent Rust toolchain, and a microphone accessible from the machine running Pi. On Debian/Ubuntu, the native build needs `build-essential`, `pkg-config`, and `libasound2-dev`. Setup also uses `curl`, `python3`, `tar`, and `sha256sum`.
 
+On native Linux, dictation uses the default ALSA capture device. Select your microphone in your desktop sound settings before starting Pi.
+
 From the repository root, download the pinned speech runtime and model, then install the extension:
 
 ```sh
 bash scripts/setup-speech.sh
-bash scripts/deploy-pi.sh
-pi                            # start a new Pi session from any project
+bash scripts/deploy-pi.sh     # press Enter to install in this project
+pi                            # start Pi in the project where you installed dictation
 ```
 
 `setup-speech.sh` downloads and verifies the sherpa-onnx archive for multilingual Whisper `small` (about 610 MiB). It extracts only the INT8 encoder, INT8 decoder, and token list into `models/sherpa-onnx-whisper-small/` by default. The same model handles English and Norwegian, and transcription runs offline after setup.
@@ -28,9 +30,16 @@ Set `OLY_STT_BIN` to an absolute path to use a different helper build, or set `O
 
 ## Deployment (Linux and WSL)
 
-The installer builds the helper and copies it, its shared libraries, the Whisper model, and the Pi extension to `${XDG_DATA_HOME:-$HOME/.local/share}/oly-dictation`. It registers the installed copy in `${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/settings.json` without replacing your other settings. No `sudo` is needed, and the installed copy does not depend on the checkout.
+Both modes build the helper and copy it, its shared libraries, the Whisper model, and the Pi extension. Neither needs `sudo` or depends on the checkout after installation.
 
-The checkout does not auto-load the extension. After changing the source, rerun `bash scripts/deploy-pi.sh` and restart Pi to load the update. It replaces the Pi registration for a previous `norsk-dictation` install in the same data directory without deleting its files. To uninstall, remove the installed extension path from Pi's `extensions` array and delete the `oly-dictation` install directory.
+With no arguments, the installer asks which scope to use. Press **Enter** for a project-local install in the current directory, or enter `g` for a global install. For noninteractive installs, pass `--local` or `--global` explicitly.
+
+- **Global:** `bash scripts/deploy-pi.sh --global` installs for the current user across projects. It copies the bundle to `${XDG_DATA_HOME:-$HOME/.local/share}/oly-dictation` and registers it in `${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/settings.json`. It replaces a previous `norsk-dictation` registration in the same data directory without deleting its files.
+- **Project-local:** `bash scripts/deploy-pi.sh --local /path/to/project` installs to that project's `.pi/oly-dictation/` and registers it in `.pi/settings.json`, leaving global settings untouched. Omit the project path to target the directory you run the command from. Start Pi in the target project and trust it when prompted. Keep the generated bundle out of version control.
+
+Before installing, the installer checks for a registered copy in the other scope. If found, choose **Uninstall** to switch scopes or press **Enter** to cancel. Without a terminal, a conflicting install always cancels. The old copy stays in place until the replacement is ready; uninstalling a global copy removes it for all projects. For `--global`, the installer checks the current project's local settings, not other projects.
+
+After changing the source, rerun the same install command and restart Pi. To uninstall manually, remove the matching entry from the corresponding `settings.json` file's `extensions` array and delete that install's `oly-dictation` directory. Other settings are preserved.
 
 ## How it works
 
@@ -47,6 +56,8 @@ The original oly-dictate code, including the Rust helper, Pi extension, and scri
 
 ```sh
 cargo test --locked
+node --experimental-test-module-mocks --test tests/pi-dictate.test.mjs  # Node.js 24
+python3 -m unittest discover -s tests -p test_deploy.py
 OLY_ENGLISH_TEST_WAV=/path/to/english.wav cargo test --locked native_detects_english -- --ignored
 OLY_NORWEGIAN_TEST_WAV=/path/to/norwegian.wav cargo test --locked native_detects_norwegian -- --ignored
 ```

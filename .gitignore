@@ -1,6 +1,7 @@
 /target/
 /models/
 /native/
+/.pi/oly-dictation/
 *.wav
 /.venv/
 __pycache__/
