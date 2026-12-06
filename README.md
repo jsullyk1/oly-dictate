@@ -21,7 +21,7 @@ pi                            # start Pi in the project where you installed dict
 On WSLg, install `libasound2-plugins` and launch plain `pi` as above. The extension detects the WSLg PulseAudio socket and configures audio for the dictation helper only, respecting any `PULSE_SERVER` or `ALSA_CONFIG_PATH` you set. No graphical display is required. Verify Windows microphone permissions if WSL receives only silence.
 
 - Tap **Ctrl+Alt+Space** or **Ctrl+Alt+D** to start. Wait for **Recording**, speak, then tap the same shortcut again or press **Enter** to transcribe. English and Norwegian are detected automatically.
-- `/dictate` also auto-detects. Use `/dictate en` or `/dictate no` to force a language.
+- `/dictate` also auto-detects. If it picks the wrong language, especially on short or noisy recordings, use `/dictate en` for English or `/dictate no` for Norwegian. Dictation transcribes in the spoken language; it does not translate.
 - Recording caps at 30 seconds. **Esc** cancels without changing the draft. The transcript appends to the draft without sending it. Review it before pressing Enter in the editor.
 
 If your terminal doesn't recognize **Ctrl+Alt+Space**, try **Ctrl+Alt+D**.
